@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>COBFCU Dairy Farm</title>
+<style>
+:root{--bg:#f6f5f0;--fg:#1f2a24;--mut:#69746d;--card:#fff;--bd:#dcdad0;--ac:#2f6b3f;--acf:#fff;--warn:#b4531a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a16;--fg:#e8ece6;--mut:#98a39b;--card:#1d251f;--bd:#334037;--ac:#6fbf82;--acf:#10200f;--warn:#e8985c}}
+:root[data-theme="dark"]{--bg:#141a16;--fg:#e8ece6;--mut:#98a39b;--card:#1d251f;--bd:#334037;--ac:#6fbf82;--acf:#10200f;--warn:#e8985c}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px 14px 6px}h1{font-size:18px;margin:0}small,.mut{color:var(--mut)}
+nav{display:flex;gap:6px;overflow-x:auto;padding:6px 14px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5}
+nav button{white-space:nowrap}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--bd);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.on,button.pri{background:var(--ac);color:var(--acf);border-color:var(--ac)}
+main{padding:8px 14px 40px;max-width:1000px;margin:auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:8px 0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px}.card b{display:block;font-size:20px}
+.scr{overflow-x:auto;background:var(--card);border:1px solid var(--bd);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:7px 9px;border-bottom:1px solid var(--bd);text-align:left;white-space:nowrap}
+th{color:var(--mut);font-weight:600}tr.r{cursor:pointer}.num{text-align:right}.warn{color:var(--warn)}
+h2{font-size:15px;margin:18px 0 6px}
+#frm{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;justify-content:center;z-index:20}
+#frm .sh{background:var(--bg);width:100%;max-width:560px;max-height:92%;overflow:auto;border-radius:14px 14px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px))}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:3px}.g input,.g select{width:100%}
+textarea{width:100%;min-height:54px}
+</style></head><body>
+<header><h1>Dairy Farm System</h1><small>Chercher Oda Bultum Farmers Cooperatives Union · litres, head, kg, ETB</small></header>
+<nav id="nav"></nav><main id="main"></main><div id="frm"><div class="sh" id="sh"></div></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0'),TODAY=new Date().toISOString().slice(0,10);
+const addD=(d,n)=>{const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const CATS=['Unassigned','Calf','Heifer','Lactating','Dry','Bull','Sold','Died'];
+const COND=['Mastitis','Foot problem','Fever / infection','Bloat','Digestive','Reproductive disorder','Parasites','Injury','Vaccination','Deworming','Other'];
+const FIN=['Collection','Expense – labour','Expense – vet & medicine','Expense – utilities','Expense – equipment repair','Expense – other','Equipment breakdown','Customer complaint'];
+const SC={
+herd:{n:'Herd',f:[['tag','Animal ID','t'],['name','Name','t'],['breed','Breed','t'],['age','Age (mths)','n'],['cat','Category','s',CATS],['value','Value (ETB)','n']]},
+milk:{n:'Milk',f:[['d','Date','d'],['ses','Session','s',['Morning','Evening']],['prod','Produced (L)','n'],['farm','Farm use (L)','n'],['sold','Sold (L)','n'],['rej','Rejected (L)','n'],['buyer','Buyer','t'],['pay','Payment','s',['Cash','Credit']],['price','ETB/L','n'],['rev','Revenue','c']]},
+breeding:{n:'Breeding',f:[['d','Service date','d'],['tag','Animal','a'],['heat','Heat seen','s',['Y','N']],['svc','Service','s',['AI','Natural']],['sire','Sire / semen ID','t'],['tech','Technician','t'],['pd','Preg. check date','d'],['res','Result','s',['Pending','Pregnant','Open','Calved']],['edc','Expected calving','c'],['cd','Calving date','d'],['calf','Calf ID (if born)','t']]},
+health:{n:'Health',f:[['d','Date','d'],['tag','Animal','a'],['cond','Condition','s',COND],['treat','Treatment','t'],['med','Medicine','t'],['dose','Dosage','t'],['vet','Veterinarian','t'],['wd','Withdrawal (days)','n'],['out','Outcome','s',['Under treatment','Recovered','Died']],['until','Milk safe from','c']]},
+feed:{n:'Feed',f:[['d','Date','d'],['item','Feed item','t'],['open','Opening (kg)','n'],['recv','Received (kg)','n'],['used','Used (kg)','n'],['ucost','ETB/kg','n'],['close','Closing (kg)','c'],['cost','Cost (ETB)','c']]},
+fin:{n:'Finance',f:[['d','Date','d'],['type','Type','s',FIN],['party','Customer / payee','t'],['amt','Amount (ETB)','n'],['note','Remarks','t']]},
+act:{n:'Actions',f:[['issue','Issue / gap','t'],['action','Corrective action','t'],['who','Responsible','t'],['d','Deadline','d'],['cost','Cost (ETB)','n'],['status','Status','s',['Open','In progress','Done','Overdue']]]}};
+const D={herd:[],milk:[],breeding:[],health:[],feed:[],fin:[],act:[],cfg:[],notes:[],requests:[],approvals:[]};
+let db=null,tab='report',pend=false,RY=+TODAY.slice(0,4),RP='m'+(+TODAY.slice(5,7)-1);
+const K='farm_';let UID='local',USR=null,OWN=false,AR=false,SENT=false;try{SENT=localStorage.getItem('farm_req')==='1'}catch(e){}
+const EM=['Meskerem','Tikimt','Hidar','Tahsas','Tir','Yekatit','Megabit','Miazia','Genbot','Sene','Hamle','Nehase','Pagume'];
+function ec(d){const[y,m,k]=d.split('-').map(Number),a=Math.floor((14-m)/12),Y=y+4800-a,M=m+12*a-3,j=k+Math.floor((153*M+2)/5)+365*Y+Math.floor(Y/4)-Math.floor(Y/100)+Math.floor(Y/400)-32045,r=(j-1723856)%1461,n=r%365+365*Math.floor(r/1460);return(n%30+1)+' '+EM[Math.floor(n/30)]+' '+(4*Math.floor((j-1723856)/1461)+Math.floor(r/365)-Math.floor(r/1460))+' E.C.'}
+const ROLES={'General Manager / Admin':null,'Herd Manager':['herd','act'],'Milk Recorder':['milk'],'AI Technician (Breeding)':['breeding'],'Veterinary Officer':['health'],'Feed Manager':['feed'],'Finance & Sales Officer':['fin']};
+const LEG={'Reproductive Specialist':'AI Technician (Breeding)'};
+let ROLE='General Manager / Admin',EC=false;try{ROLE=localStorage.getItem('farm_role')||ROLE;EC=localStorage.getItem('farm_ec')==='1'}catch(e){}
+if(!(ROLE in ROLES))ROLE='General Manager / Admin';
+const can=c=>!ROLES[ROLE]||ROLES[ROLE].includes(c),isAdm=()=>!ROLES[ROLE];
+function setRole(v){ROLE=v;try{localStorage.setItem('farm_role',v)}catch(e){}render()}
+function togEC(){EC=!EC;try{localStorage.setItem('farm_ec',EC?'1':'0')}catch(e){}render()}
+function navx(){if(gated())return'';return`<select onchange="setRole(this.value)">${Object.keys(ROLES).map(r=>`<option ${r===ROLE?'selected':''}>${r}</option>`).join('')}</select><button class="${EC?'on':''}" onclick="togEC()">E.C.</button>`}
+const isLocked=d=>{const n=D.notes.find(x=>x.id===d.slice(0,4)+'-m'+(+d.slice(5,7)-1));return !!(n&&n.st&&n.sf)};
+function so(k){const n=D.notes.find(x=>x.id===k)||{},L=n.st&&n.sf;
+ return`<div class="card">Sign-off: ${[['st','Technical review'],['sf','Finance review']].map(([f,l])=>n[f]?`✔ ${l} · ${n[f].slice(0,10)}`:`<button onclick="sign('${k}','${f}')">${l}: sign</button>`).join(' &nbsp; ')} ${L?`<b>🔒 Locked</b> <button onclick="sign('${k}','unlock')">Unlock</button>`:''}</div>`}
+async function sign(k,f){const n=D.notes.find(x=>x.id===k)||{};
+ if(f==='unlock'){if(!isAdm()){alert('Admin only');return}return put('notes',{...n,id:k,st:'',sf:''})}
+ const ok=isAdm()||(f==='sf'?ROLE.startsWith('Finance'):!ROLE.startsWith('Finance'));
+ if(!ok){alert('Your role cannot sign this review');return}
+ await put('notes',{...n,id:k,[f]:new Date().toISOString()})}
+function alerts(){const A=[],dd=(a,b)=>Math.round((new Date(a)-new Date(b))/864e5);
+ D.breeding.forEach(r=>{if(!r.d||['Calved','Open'].includes(r.res))return;const ago=dd(TODAY,r.d);
+  if(!r.pd&&ago>=35&&ago<=70)A.push(['Pregnancy check due',r.tag,'served '+r.d+' ('+ago+' d ago)']);
+  if(r.edc){const dl=dd(r.edc,TODAY);if(dl>=0&&dl<=14)A.push(['Calving due',r.tag,r.edc+' (in '+dl+' d)']);
+   if(r.res==='Pregnant'&&dl>=50&&dl<=74)A.push(['Dry-off due',r.tag,'dry off by '+addD(r.edc,-60)])}});
+ D.health.filter(r=>r.until&&r.until>=TODAY).forEach(r=>A.push(['Milk withdrawal – do not sell',r.tag,'until '+r.until]));
+ const cfg=D.cfg.find(x=>x.id==='t')||{},low=N(cfg.low)||200,last={};
+ D.feed.forEach(r=>{if(r.item&&(!last[r.item]||r.d>last[r.item].d))last[r.item]=r});
+ Object.values(last).forEach(r=>{if(N(r.close)<low)A.push(['Low feed stock',r.item,fmt(N(r.close))+' kg left (limit '+low+')'])});
+ D.act.filter(x=>x.status!=='Done'&&x.d&&x.d<TODAY).forEach(x=>A.push(['Action overdue',x.who||'',x.issue+' (due '+x.d+')']));
+ return`<div class="bar"><label class="mut">Low-feed limit (kg) <input type="number" style="width:90px" value="${low}" ${isAdm()?'':'disabled'} onchange="put('cfg',{...(D.cfg.find(x=>x.id==='t')||{}),id:'t',low:+this.value})"></label></div>
+ <div class="scr"><table><tr><th>Alert</th><th>Animal / item</th><th>Detail</th></tr>${A.map(a=>`<tr><td class="warn">${esc(a[0])}</td><td>${esc(a[1])}</td><td>${esc(a[2])}</td></tr>`).join('')||'<tr><td class="mut">No alerts</td></tr>'}</table></div>`}
+function lload(c){let o={};try{o=JSON.parse(localStorage.getItem(K+c)||'{}')}catch(e){}return o}
+function lset(c,o){D[c]=Object.entries(o).map(([id,v])=>({id,...v}))}
+async function put(c,o){const{id,...data}=o;data._at=new Date().toISOString();data._by=UID;const i=id||'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+ if(db)return db.collection(c).doc(i).set(data);
+ const l=lload(c);l[i]=data;try{localStorage.setItem(K+c,JSON.stringify(l))}catch(e){}lset(c,l);render()}
+async function del(c,id){if(db)return db.collection(c).doc(id).delete();
+ const l=lload(c);delete l[id];try{localStorage.setItem(K+c,JSON.stringify(l))}catch(e){}lset(c,l);render()}
+async function init(){try{USR=await claude.use('user');if(USR){UID=await USR.id();OWN=!!((await USR.isOwner())||(await USR.canEdit()))}}catch(e){}
+ try{db=await claude.use('db')}catch(e){db=null}
+ for(const c in D){if(db)db.collection(c).onSnapshot(s=>{D[c]=s.docs.map(x=>({id:x.id,...x.data()}));if(c==='approvals')AR=true;render()},()=>{if(c==='approvals'){AR=true;render()}});else lset(c,lload(c))}
+ render()}
+const N=x=>+x||0,S=(a,k)=>a.reduce((t,r)=>t+N(r[k]),0),fmt=x=>Math.round(x*10)/10===x?x.toLocaleString():(Math.round(x*10)/10).toLocaleString();
+const gated=()=>!!(db&&USR&&!OWN);
+function gate(){if(!gated())return'';
+ if(!AR)return'<p class="mut">Checking access…</p>';
+ const a=D.approvals.find(x=>x.id===UID);
+ if(a){const rr=LEG[a.role]||a.role;ROLE=rr in ROLES?rr:'Herd Manager';return''}
+ return`<h2>Request access</h2><p class="mut">You are signed in with your Claude account. Enter your details and the farm admin will approve your access and assign a role.</p>${SENT?'<div class="card">Request sent. Waiting for admin approval – reopen this page later.</div>':`<div class="g"><label>Full name<input id="rn"></label><label>Phone number<input id="rp" type="tel" inputmode="tel"></label></div><div class="bar"><button class="pri" onclick="reqAccess()">Request access</button></div>`}`}
+async function reqAccess(){const n=$('#rn').value.trim(),p=$('#rp').value.trim();if(!n||!p){alert('Name and phone number are required');return}
+ try{await db.collection('requests').doc(UID).set({name:n,phone:p,at:new Date().toISOString()});SENT=true;try{localStorage.setItem('farm_req','1')}catch(e){}render()}catch(e){alert('Could not send request. Try again.')}}
+function team(){const R=D.requests,A=D.approvals;
+ return`<h2>Team access</h2><p class="mut">Everyone who opens this link must request access. Approve them and assign a role.</p><div class="scr"><table><tr><th>Name</th><th>Phone</th><th>Role</th><th></th></tr>${R.map(r=>{const a=A.find(x=>x.id===r.id);return`<tr><td>${esc(r.name)}</td><td>${esc(r.phone)}</td><td><select id="rl_${esc(r.id)}">${Object.keys(ROLES).map(k=>`<option ${k===((a&&a.role)||'Herd Manager')?'selected':''}>${k}</option>`).join('')}</select></td><td><button class="pri" onclick="appr('${esc(r.id)}',1)">${a?'Save role':'Approve'}</button> ${a?`<button onclick="appr('${esc(r.id)}',0)">Revoke</button>`:''}</td></tr>`}).join('')||'<tr><td class="mut">No requests yet</td></tr>'}</table></div>`}
+async function appr(id,on){try{if(on){const r=D.requests.find(x=>x.id===id)||{};await db.collection('approvals').doc(id).set({role:document.getElementById('rl_'+id).value,name:r.name||'',at:new Date().toISOString()})}else await db.collection('approvals').doc(id).delete()}catch(e){alert('Could not save. Only the admin can approve.')}}
+function hook(c,o){
+ if(c==='milk')o.rev=N(o.sold)*N(o.price);
+ if(c==='breeding'){if(o.cd&&o.res!=='Calved')o.res='Calved';o.edc=o.d&&o.res!=='Open'?addD(o.d,283):'';if(o.res==='Calved'){setCat(o.tag,'Lactating');if(o.calf&&!D.herd.some(h=>h.tag===o.calf))put('herd',{tag:o.calf,breed:(D.herd.find(h=>h.tag===o.tag)||{}).breed||'',age:0,cat:'Calf',dam:o.tag,value:''})}}
+ if(c==='health'){o.until=N(o.wd)>0&&o.d?addD(o.d,N(o.wd)):'';if(o.out==='Died')setCat(o.tag,'Died')}
+ if(c==='feed'){o.close=N(o.open)+N(o.recv)-N(o.used);o.cost=N(o.used)*N(o.ucost)}}
+function setCat(tag,cat){const h=D.herd.find(x=>x.tag===tag);if(h&&h.cat!==cat)put('herd',{...h,cat})}
+function nav(){$('#nav').innerHTML=[['report','Report'],['alerts','Alerts'],['about','About']].concat(OWN?[['team','Team']]:[]).concat(Object.entries(SC).map(([k,v])=>[k,v.n])).map(([k,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')">${n}${!isAdm()&&SC[k]&&can(k)?' ✎':''}</button>`).join('')+navx()}
+function about(){const o=D.cfg.find(x=>x.id==='owner')||{},A=isAdm(),
+ F=[['org','Organization','Chercher Oda Bultum Farmers Cooperatives Union (COBFCU)'],['name','Application owner (name)','Dr Abdurof Mohammed Ahmed'],['title','Position / Title','Veterinarian'],['phone','Phone','+251920265875'],['email','Email','Abdurofmohammed@gmail.com'],['addr','Address / Location','Baddessa']];
+ return`<h2>Application owner</h2><p class="mut">${A?'Only the Admin can edit this information.':'Owner contact information (view only).'}</p>
+ <div class="g">${F.map(([k,l,d])=>`<label>${l}<input ${A?'':'disabled'} value="${esc(o[k]??d)}" onchange="put('cfg',{...(D.cfg.find(x=>x.id==='owner')||{}),id:'owner',${k}:this.value.trim()})"></label>`).join('')}</div>
+ <p class="mut">Dairy Farm System · measured in litres, head, kg, ETB</p>`}
+function go(t){tab=t;render()}
+function render(){const a=document.activeElement;if(a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)&&a.closest('main')){pend=true;return}pend=false;const g=gate();if(g){$('#nav').innerHTML='';$('#main').innerHTML=g;return}nav();$('#main').innerHTML=tab==='report'?report():tab==='alerts'?alerts():tab==='team'?team():tab==='about'?about():list(tab)}
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pend)render()},150));
+function list(c){const s=SC[c],rows=D[c].slice().sort((a,b)=>(b.d||b.tag||'').localeCompare(a.d||a.tag||'')).slice(0,300);
+ let top='';
+ if(c==='herd'){const act=D.herd.filter(h=>!['Sold','Died'].includes(h.cat));const cnt=k=>act.filter(h=>h.cat===k).length;
+  top=`<div class="cards"><div class="card">Total herd<b>${act.length}</b></div>${CATS.slice(0,6).map(k=>`<div class="card">${k}<b>${cnt(k)}</b></div>`).join('')}<div class="card">Value (ETB)<b>${fmt(S(act,'value'))}</b></div></div>`}
+ const W=can(c);
+ return `${W?'':`<div class="card warn">👁 View only. ${esc(ROLE)} can edit: ${esc((ROLES[ROLE]||[]).map(k=>SC[k].n).join(', '))}</div>`}<div class="bar">${W?`<button class="pri" onclick="edit('${c}')">+ Add ${s.n.toLowerCase()} record</button>`:''}${W&&c==='herd'?'<button onclick="imp()">Import list</button>':''}<small>${D[c].length} records${D[c].length>300?' (latest 300 shown)':''}</small></div>${top}
+ <div class="scr"><table><tr>${s.f.map(f=>`<th>${f[1]}</th>`).join('')}</tr>${rows.map(r=>`<tr class="r" onclick="edit('${c}','${r.id}')">${s.f.map(f=>`<td class="${f[2]==='n'||f[2]==='c'&&typeof r[f[0]]==='number'?'num':''}">${esc(r[f[0]]??'')}${EC&&f[2]==='d'&&r[f[0]]?' <small class="mut">'+ec(r[f[0]])+'</small>':''}</td>`).join('')}</tr>`).join('')||`<tr><td class="mut">No records yet</td></tr>`}</table></div>`}
+function edit(c,id){const W=can(c);if(!W&&!id)return;const s=SC[c],r=D[c].find(x=>x.id===id)||{};
+ const inp=f=>{const[k,l,t,o]=f,v=r[k]??(t==='d'&&!id?TODAY:'');if(t==='c')return'';
+  if(t==='s')return`<label>${l}<select name="${k}" ${W?'':'disabled'}><option value=""></option>${o.map(x=>`<option ${x===v?'selected':''}>${esc(x)}</option>`).join('')}</select></label>`;
+  return`<label>${l}<input name="${k}" type="${t==='n'?'number':t==='d'?'date':'text'}" ${W?'':'disabled'} ${t==='n'?'step="any" inputmode="decimal"':''} ${t==='a'?'list="tags"':''} value="${esc(v)}"></label>`};
+ $('#sh').innerHTML=`<h2 style="margin-top:0">${!W?'View':id?'Edit':'New'} ${s.n.toLowerCase()} record</h2>${r._at?`<small class="mut">Last edit ${r._at.slice(0,16).replace('T',' ')} by <span id="lb">a team member</span></small>`:''}<datalist id="tags">${D.herd.map(h=>`<option value="${esc(h.tag)}">`).join('')}</datalist><div class="g">${s.f.map(inp).join('')}</div>
+ <div class="bar">${W?`<button class="pri" onclick="save('${c}','${id||''}')">Save</button>`:''}<button onclick="closeF()">${W?'Cancel':'Close'}</button>${W&&id?`<button class="warn" onclick="rm('${c}','${id}')">Delete</button>`:''}</div>`;
+ $('#frm').style.display='flex';if(r._by&&USR&&USR.profiles)USR.profiles([r._by]).then(p=>{const e=$('#lb');if(e&&p[r._by]&&p[r._by].name)e.textContent=p[r._by].name}).catch(()=>{})}
+function closeF(){$('#frm').style.display='none'}
+async function save(c,id){if(!can(c)){alert('View only for your role');return}const dv=$('#sh [name="d"]');if(dv&&dv.value&&isLocked(dv.value)){alert('This month is signed off and locked. An admin can unlock it from the Report tab.');return}
+ const o={...(D[c].find(x=>x.id===id)||{})};
+ for(const f of SC[c].f){if(f[2]==='c')continue;const el=$('#sh [name="'+f[0]+'"]');if(!el)continue;o[f[0]]=f[2]==='n'&&el.value!==''?+el.value:el.value.trim()}
+ if(c==='herd'&&!o.tag){alert('Animal ID is required');return}
+ if(['breeding','health'].includes(c)&&o.tag&&!D.herd.some(h=>h.tag===o.tag)&&!confirm('Animal ID not in herd register. Save anyway?'))return;
+ hook(c,o);closeF();await put(c,o)}
+async function rm(c,id){if(!can(c)){alert('View only for your role');return}if(confirm('Delete this record?')){closeF();await del(c,id)}}
+function imp(){$('#sh').innerHTML=`<h2 style="margin-top:0">Import herd</h2><p class="mut">One animal per line: <b>ID, breed, age in months, value ETB</b>. Existing IDs are updated. Category is set to Unassigned for new animals.</p><textarea id="imp" style="min-height:160px" placeholder="ET-0000216001, Holstein, 60, 220000"></textarea><div class="bar"><button class="pri" onclick="doImp()">Import</button><button onclick="closeF()">Cancel</button></div>`;$('#frm').style.display='flex'}
+async function doImp(){if(!can('herd'))return;const L=$('#imp').value.split('\n').map(x=>x.split(/[,\t]/).map(y=>y.trim())).filter(x=>x[0]);closeF();
+ for(const[t,b,a,v]of L){const h=D.herd.find(x=>x.tag===t)||{};await put('herd',{...h,tag:t,breed:b||h.breed||'Holstein',age:a?+a:h.age??'',value:v?+v:h.value??'',cat:h.cat||'Unassigned'})}}
+function rng(){const y=RY,p=RP;if(p==='y')return[y+'-01-01',y+'-12-31',12];if(p[0]==='q'){const q=+p[1];return[`${y}-${pad(q*3-2)}-01`,`${y}-${pad(q*3)}-31`,3]}const m=+p.slice(1)+1;return[`${y}-${pad(m)}-01`,`${y}-${pad(m)}-31`,1]}
+function calc(){const[a,b,mu]=rng(),R=r=>r.d>=a&&r.d<=b;
+ const ml=D.milk.filter(R),br=D.breeding.filter(R),hl=D.health.filter(R),fd=D.feed.filter(R),fn=D.fin.filter(R);
+ const act=D.herd.filter(h=>!['Sold','Died'].includes(h.cat)),cn=k=>act.filter(h=>h.cat===k).length;
+ const days=new Set(ml.map(r=>r.d)).size,prod=S(ml,'prod'),rev=S(ml,'rev'),sold=S(ml,'sold'),rej=S(ml,'rej');
+ const exp=fn.filter(r=>(r.type||'').startsWith('Expense')).reduce((t,r)=>t+N(r.amt),0),fc=S(fd,'cost'),opex=exp+fc;
+ const cfg=D.cfg.find(x=>x.id==='t')||{},dc=x=>new Set(x.map(r=>r.tag)).size,cnt=t=>fn.filter(r=>r.type===t).length;
+ const treat=hl.filter(r=>!['Vaccination','Deworming'].includes(r.cond)),vac=hl.filter(r=>['Vaccination','Deworming'].includes(r.cond));
+ const lac=cn('Lactating');
+ return{a,b,mu,cfg,rows:[
+ ['Milk production','Total milk produced','L',prod,N(cfg.milk)*mu],['Milk production','Average per day (recorded days)','L/day',days?prod/days:0],
+ ['Milk production','Yield per lactating cow','L/cow/day',days&&lac?prod/days/lac:0],['Milk quality','Rejected / spoiled','L',rej],
+ ['Milk quality','Passing quality checks','%',prod?(1-rej/prod)*100:0],['Milk sales','Milk sold','L',sold],['Milk sales','Milk sales revenue','ETB',rev,N(cfg.rev)*mu],
+ ['Milk sales','Average selling price','ETB/L',sold?rev/sold:0],['Herd','Total herd (current)','head',act.length],['Herd','Lactating / Dry','head',lac+' / '+cn('Dry')],
+ ['Herd','Heifers / Calves','head',cn('Heifer')+' / '+cn('Calf')],['Herd','Births (calvings)','head',br.filter(r=>r.res==='Calved').length],['Herd','Deaths','head',hl.filter(r=>r.out==='Died').length],
+ ['Breeding','Services (animals)','head',dc(br)],['Breeding','Pregnancies / calved','head',br.filter(r=>['Pregnant','Calved'].includes(r.res)).length],
+ ['Health','Animals treated','head',dc(treat)],['Health','Vaccinated / dewormed','head',dc(vac)],
+ ['Feed','Feed consumed','kg',S(fd,'used')],['Feed','Feed cost','ETB',fc],['Marketing','Active customers','no.',new Set(ml.map(r=>r.buyer).filter(Boolean)).size],
+ ['Marketing','Customer complaints','no.',cnt('Customer complaint')],['Finance','Total operating expenses','ETB',opex,N(cfg.exp)*mu],['Finance','Gross operating surplus','ETB',rev-opex],['Assets','Equipment breakdowns','no.',cnt('Equipment breakdown')]]}}
+function report(){const c=calc(),y=RY;
+ const recv={};D.milk.filter(r=>r.pay==='Credit'&&r.buyer).forEach(r=>recv[r.buyer]=(recv[r.buyer]||0)+N(r.rev));D.fin.filter(r=>r.type==='Collection'&&r.party).forEach(r=>recv[r.party]=(recv[r.party]||0)-N(r.amt));
+ const rc=Object.entries(recv).filter(e=>e[1]>0.5),wd=D.health.filter(r=>r.until&&r.until>=TODAY),key=y+'-'+RP,nt=D.notes.find(x=>x.id===key)||{};
+ const NS=['Summary and overall performance','Achievements against plan','Constraints and reasons for variance','Milk quality and rejected milk','Breeding / AI progress','Animal health and mortality','Feed and forage','Marketing and outstanding payments','Financial performance and cost control','Priorities for next period'];
+ const open=D.act.filter(x=>x.status!=='Done');
+ return `<div class="bar"><select onchange="RP=this.value;render()">${Array.from({length:12},(_,i)=>`<option value="m${i}" ${RP==='m'+i?'selected':''}>${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][i]}</option>`).join('')}${[1,2,3,4].map(q=>`<option value="q${q}" ${RP==='q'+q?'selected':''}>Q${q}</option>`).join('')}<option value="y" ${RP==='y'?'selected':''}>Full year</option></select>
+ <input type="number" value="${y}" style="width:90px" onchange="RY=+this.value;render()"><button onclick="csv()">Download CSV</button></div>${so(key)}
+ <small>Dates are Gregorian. Reports are calculated from the daily logs.</small>
+ ${wd.length?`<h2 class="warn">Milk withdrawal now (do not sell)</h2><div class="card">${wd.map(r=>esc(r.tag)+' until '+esc(r.until)).join(' · ')}</div>`:''}
+ <h2>Monthly targets (enter once)</h2><div class="bar">${[['milk','Milk (L)'],['rev','Revenue (ETB)'],['exp','Expenses (ETB)']].map(([k,l])=>`<label class="mut">${l} <input type="number" style="width:110px" ${isAdm()?'':'disabled'} value="${N(c.cfg[k])||''}" onchange="put('cfg',{...(D.cfg.find(x=>x.id==='t')||{}),id:'t',${k}:+this.value})"></label>`).join('')}</div>
+ <div class="scr"><table><tr><th>Area</th><th>Indicator</th><th>Unit</th><th class="num">Target</th><th class="num">Actual</th><th class="num">Variance</th><th class="num">Ach. %</th></tr>${c.rows.map(r=>{const t=r[4],tv=t>0;return`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${tv?fmt(t):''}</td><td class="num">${typeof r[3]==='number'?fmt(r[3]):r[3]}</td><td class="num">${tv?fmt(r[3]-t):''}</td><td class="num">${tv?fmt(r[3]/t*100):''}</td></tr>`}).join('')}</table></div>
+ <h2>Customer receivables</h2><div class="card">${rc.map(e=>esc(e[0])+': '+fmt(e[1])+' ETB').join('<br>')||'<span class="mut">None outstanding</span>'}</div>
+ <h2>Management narrative</h2>${NS.map((n,i)=>`<label class="mut">${i+1}. ${n}<textarea ${nt.st&&nt.sf||!isAdm()?'disabled':''} onchange="put('notes',{...(D.notes.find(x=>x.id==='${key}')||{}),id:'${key}',t${i}:this.value})">${esc(nt['t'+i]||'')}</textarea></label>`).join('')}
+ <h2>Open corrective actions (${open.length})</h2><div class="card">${open.map(x=>esc(x.issue)+' → '+esc(x.who)+' by '+esc(x.d)+' ['+esc(x.status)+']').join('<br>')||'<span class="mut">None</span>'}</div>`}
+async function csv(){const c=calc(),t='Area,Indicator,Unit,Target,Actual\n'+c.rows.map(r=>[r[0],r[1],r[2],r[4]||'',r[3]].map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n');
+ try{const d=await claude.use('downloads');if(d)await d.save({filename:'dairy-report-'+RY+'-'+RP+'.csv',data:t})}catch(e){}}
+init();
+</script></body></html>
